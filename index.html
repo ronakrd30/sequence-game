@@ -362,6 +362,10 @@
 
     <div class="scoreboard">
       <div class="teams-row" id="teamsRow"></div>
+      <div class="deck-info" style="min-width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+        <div>Last Card</div>
+        <div id="lastPlayedCardBox" style="margin-top:2px;background:rgba(255,255,255,.12);border:1.5px solid var(--border);border-radius:6px;padding:1px 7px;font-size:.86rem;font-weight:900;color:#fff;min-width:38px;">—</div>
+      </div>
       <div class="deck-info"><div>Deck</div><strong id="deckCount">80</strong></div>
     </div>
 
@@ -759,6 +763,13 @@
       const getTeamColor = (t) => teamColors[t - 1] || 'blue';
       const getTeamName = (t) => `${COLOR_LABEL[getTeamColor(t)]} Team`;
       const setStatus = (m) => { statusBar.textContent = m; };
+      function getLastMoveSummary() {
+        if (!lastMove || !lastMove.card || !lastMove.byName) return '';
+        const f = formatCard(lastMove.card);
+        const tag = lastMove.type === 'TWO_EYE' ? ' (Wild)' : lastMove.type === 'ONE_EYE' ? ' (Remove)' : '';
+        return `${lastMove.byName} played ${f.rank}${f.suit}${tag} • `;
+      }
+
 
       function setPlayerEmotion(player, emotion, bubbleText = '', durationMs = 2400) {
         player.emotion = emotion; player.bubble = bubbleText;
@@ -989,7 +1000,7 @@
         handEl.style.setProperty('--hand-cols', handSize);
         ruleSubtitle.textContent = `Room ${onlineRoomCode} • ${players.length}P • First to ${winTarget} Seq`;
         const cur = players[turnIdx];
-        if (!gameOver && cur) setStatus(turnIdx === mySeatIndex ? `Your turn (${COLOR_LABEL[getTeamColor(cur.team)]}): tap a card.` : (data.statusMsg || `Waiting for ${cur.name}...`));
+        if (!gameOver && cur) setStatus(turnIdx === mySeatIndex ? `${getLastMoveSummary()}Your turn (${COLOR_LABEL[getTeamColor(cur.team)]}): tap a card.` : (data.statusMsg || `Waiting for ${cur.name}...`));
         render();
         if (gameOver && data.winnerTeam && !winCelebrationStarted) {
           winCelebrationStarted = true;
@@ -1040,8 +1051,8 @@
           if (!isFirst && humans > 1) {
             const col = getTeamColor(cur.team);
             $('passTeamBadge').className = `team-tag ${col}`; $('passTeamBadge').textContent = `${COLOR_LABEL[col]} TEAM`;
-            $('passTitle').textContent = `${cur.name}'s Turn`; passOverlay.classList.add('show');
-          } else setStatus(`${cur.name} (${COLOR_LABEL[getTeamColor(cur.team)]}): tap a card in your hand.`);
+            $('passTitle').textContent = `${cur.name}'s Turn`; const pSub = passOverlay.querySelector('p'); if (pSub) pSub.textContent = (lastMove && lastMove.byName && lastMove.card) ? `${lastMove.byName} played ${formatCard(lastMove.card).rank}${formatCard(lastMove.card).suit}. Pass the device so other teams cannot see your hand.` : 'Pass the device so other teams cannot see your hand.'; passOverlay.classList.add('show');
+          } else setStatus(`${getLastMoveSummary()}${cur.name} (${COLOR_LABEL[getTeamColor(cur.team)]}): tap a card in your hand.`);
           render();
         }
       }
@@ -1067,6 +1078,21 @@
         if (!players.length) return;
         requestAnimationFrame(fitBoardSize);
         const cur = players[turnIdx]; deckCountEl.textContent = deck.length;
+        const lpBox = $('lastPlayedCardBox');
+        if (lpBox) {
+          if (lastMove && lastMove.card) {
+            const f = formatCard(lastMove.card);
+            lpBox.textContent = `${f.rank}${f.suit}`;
+            lpBox.style.background = f.isRed ? '#ffe4e6' : '#e0f2fe';
+            lpBox.style.color = f.isRed ? '#e11d48' : '#0f172a';
+            lpBox.style.borderColor = f.isRed ? '#f43f5e' : '#38bdf8';
+          } else {
+            lpBox.textContent = '—';
+            lpBox.style.background = 'rgba(255,255,255,.12)';
+            lpBox.style.color = '#fff';
+            lpBox.style.borderColor = 'var(--border)';
+          }
+        }
         teamsRow.innerHTML = '';
         for (let t = 1; t <= numTeams; t++) {
           const col = getTeamColor(t), b = document.createElement('div');
@@ -1168,7 +1194,7 @@
       async function executeMove(r, c) {
         if (selectedCardIdx === null || gameOver) return;
         const cur = players[turnIdx], card = cur.hand[selectedCardIdx], fmt = formatCard(card), type = cardType(card);
-        lastMove = { r, c, team: cur.team, card };
+        lastMove = { r, c, team: cur.team, card, byName: cur.name, type };
         if (type === 'ONE_EYE') {
           const victim = chips[r][c]; chips[r][c] = null; playTone('remove');
           setPlayerEmotion(cur, 'cheeky', 'Yoink! 😉', 2400);
@@ -1278,7 +1304,7 @@
       $('leaveRoomBtn').addEventListener('click', backHome);
       $('openSetupBtn').addEventListener('click', backHome);
       $('playAgainBtn').addEventListener('click', backHome);
-      $('revealBtn').addEventListener('click', () => { passOverlay.classList.remove('show'); const cur = players[turnIdx]; setStatus(`${cur.name} (${COLOR_LABEL[getTeamColor(cur.team)]}): select a card.`); render(); });
+      $('revealBtn').addEventListener('click', () => { passOverlay.classList.remove('show'); const cur = players[turnIdx]; setStatus(`${getLastMoveSummary()}${cur.name} (${COLOR_LABEL[getTeamColor(cur.team)]}): select a card.`); render(); });
 
       applyTheme('auto');
       refreshSetupUI(false, ['human','human','human','human']);
